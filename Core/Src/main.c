@@ -35,6 +35,9 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
+/* App 版本码：这个数字就是 LED 闪几下，也是串口打印的版本号。
+   每次出新演示固件就 +1，升级后肉眼一看灯就知道换没换。 */
+#define APP_VER_CODE   1
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -109,11 +112,13 @@ int main(void)
   MX_USART2_UART_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-uart_printf ("\r\n====I am APP,VTOR=0x%08lX ====\r\n",(unsigned long)SCB->VTOR);
-uart_printf ("SystemClock = %lu Hz\r\n",(unsigned long)SystemCoreClock);
-uart_printf("PRIMASK = %lu\r\n", (unsigned long)__get_PRIMASK());
-
-
+  /* 版本号和 LED 闪码共用 APP_VER_CODE，保证两者永远一致：
+     改一个数字，串口打印和闪灯次数同时变。 */
+  uart_printf("\r\n====I am APP,VTOR=0x%08lX ====\r\n", (unsigned long)SCB->VTOR);
+  uart_printf("APP v1.0.%d  build=%s %s\r\n", APP_VER_CODE, __DATE__, __TIME__);
+  uart_printf("LED will blink %d time(s)\r\n", APP_VER_CODE);
+  uart_printf("SystemClock = %lu Hz\r\n", (unsigned long)SystemCoreClock);
+  uart_printf("PRIMASK = %lu\r\n", (unsigned long)__get_PRIMASK());
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -123,8 +128,17 @@ uart_printf("PRIMASK = %lu\r\n", (unsigned long)__get_PRIMASK());
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-		HAL_GPIO_TogglePin (LED2_GPIO_Port,LED2_Pin );
-		HAL_Delay (500);
+    /* 闪 APP_VER_CODE 下，然后停顿。
+       为什么用闪码而不是常亮/固定频率：
+       设备装在机柜里没屏幕，靠灯的数量就能知道跑的是哪个版本。 */
+    for (int i = 0; i < APP_VER_CODE; i++)
+    {
+      HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);   /* 亮 */
+      HAL_Delay(200);
+      HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);   /* 灭 */
+      HAL_Delay(200);
+    }
+    HAL_Delay(1200);                                   /* 组间停顿 */
   }
   /* USER CODE END 3 */
 }
