@@ -40,6 +40,12 @@
 /* App 版本码：这个数字就是 LED 闪几下，也是串口打印的版本号。
    每次出新演示固件就 +1，升级后肉眼一看灯就知道换没换。 */
 #define APP_VER_CODE   1
+
+/* 测试开关：改成 1 编译出"启动就死"的固件，用于测试回滚机制。
+   这种固件 CRC 完全正确（能过 VERIFY、能通过 apply），
+   但永远不会调 param_mark_ok() 报到。
+   Boot 会认为它没起来 → 重试 3 次 → 自动回滚到旧固件。 */
+#define APP_FW_BROKEN   0
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -96,6 +102,16 @@ int main(void)
   MX_USART2_UART_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
+
+#if APP_FW_BROKEN
+  /* 模拟"启动就崩"：打印一行然后死循环。
+     刻意不调用 param_mark_ok() —— 这正是"新固件失败"的场景。
+     注意 CRC 是对的，所以校验拦不住它，必须靠报到+重试机制。 */
+  uart_printf("\r\n==== BOOM firmware: hang forever ====\r\n");
+  while (1)
+  {
+  }
+#endif
   /* 版本号和 LED 闪码共用 APP_VER_CODE，保证两者永远一致：
      改一个数字，串口打印和闪灯次数同时变。 */
   uart_printf("\r\n====I am APP,VTOR=0x%08lX ====\r\n", (unsigned long)SCB->VTOR);
