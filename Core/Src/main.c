@@ -25,6 +25,8 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include <stdarg.h>
+#include "app/dbg.h"
+#include "app/param.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -48,33 +50,15 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-static char g_tx_buf[128];
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-static void uart_printf(const char *fmt,...);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void uart_printf(const char *fmt,...)
-{
-	va_list  ap;
-	int  len;
-	va_start (ap,fmt);
-	len =vsnprintf (g_tx_buf ,sizeof (g_tx_buf ),fmt,ap);
-	va_end (ap);
-	
-	if(len>0)
-	{
-		if(len>(int )sizeof (g_tx_buf )-1)
-		{len=(int)sizeof (g_tx_buf )-1;}
-		HAL_UART_Transmit (&huart1 ,g_tx_buf ,(uint16_t )len,100);
-	}
-}
-/* USER CODE END 0 */
 
 /**
   * @brief  The application entry point.
@@ -128,6 +112,33 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+
+    /* ------------------------------------------------------------
+     * 启动 10 秒后向 Bootloader 报到
+     *
+     * 为什么必须等 10 秒：
+     *   如果新固件有"启动就崩"的 bug，一启动就报到等于骗过
+     *   Bootloader，回滚机制就失效了。必须等它证明自己"活过了
+     *   启动阶段"。
+     *
+     * 为什么只写一次：
+     *   参数区是 Flash，每次上电都写会很快耗光寿命。
+     *   用 static 变量记录已经报到过，本次运行不再写。
+     *   （真正判断"要不要写"在 param_mark_ok 里也做了：
+     *     已经是 CONFIRMED 就直接返回，不写 Flash。）
+     * ------------------------------------------------------------ */
+    {
+      static uint8_t reported = 0U;
+
+      if ((reported == 0U) && (HAL_GetTick() >= 10000U))
+      {
+        if (param_mark_ok() == 0)
+        {
+          uart_printf("[app] boot confirmed (10s), no rollback\r\n");
+        }
+        reported = 1U;
+      }
+    }
     /* 闪 APP_VER_CODE 下，然后停顿。
        为什么用闪码而不是常亮/固定频率：
        设备装在机柜里没屏幕，靠灯的数量就能知道跑的是哪个版本。 */

@@ -419,6 +419,16 @@
               <FileType>1</FileType>
               <FilePath>../Core/Src/stm32f4xx_hal_msp.c</FilePath>
             </File>
+            <File>
+              <FileName>dbg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/app/dbg.c</FilePath>
+            </File>
+            <File>
+              <FileName>param.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/app/param.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
