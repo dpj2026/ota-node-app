@@ -57,6 +57,10 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define SCL_Pin GPIO_PIN_2
+#define SCL_GPIO_Port GPIOE
+#define SDA_Pin GPIO_PIN_3
+#define SDA_GPIO_Port GPIOE
 #define LED1_Pin GPIO_PIN_6
 #define LED1_GPIO_Port GPIOA
 #define LED2_Pin GPIO_PIN_7

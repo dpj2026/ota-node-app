@@ -27,6 +27,7 @@
 #include <stdarg.h>
 #include "app/dbg.h"
 #include "app/param.h"
+#include "app/oled.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -65,6 +66,8 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+/* USER CODE END 0 */
 
 /**
   * @brief  The application entry point.
@@ -119,6 +122,19 @@ int main(void)
   uart_printf("LED will blink %d time(s)\r\n", APP_VER_CODE);
   uart_printf("SystemClock = %lu Hz\r\n", (unsigned long)SystemCoreClock);
   uart_printf("PRIMASK = %lu\r\n", (unsigned long)__get_PRIMASK());
+
+  /* ---------- OLED 显示 ----------
+     第一行：版本号（跟着 APP_VER_CODE 变）
+     第二行：BOOTING... → 10 秒报到后变 CONFIRMED
+     演示时肉眼就能看出跑的是哪个版本、有没有报到 */
+  OLED_Init();
+  OLED_Clear();
+  {
+    char buf[17];
+    snprintf(buf, sizeof(buf), "APP v1.0.%d", APP_VER_CODE);
+    OLED_ShowString(1, 1, buf);
+  }
+  OLED_ShowString(2, 1, "BOOTING...      ");
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -151,6 +167,7 @@ int main(void)
         if (param_mark_ok() == 0)
         {
           uart_printf("[app] boot confirmed (10s), no rollback\r\n");
+          OLED_ShowString(2, 1, "CONFIRMED       ");
         }
         reported = 1U;
       }
