@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "cmsis_os.h"
 #include "usart.h"
 #include "gpio.h"
 
@@ -28,6 +29,7 @@
 #include "app/dbg.h"
 #include "app/param.h"
 #include "app/oled.h"
+#include "app/version.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -38,9 +40,6 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
-/* App 版本码：这个数字就是 LED 闪几下，也是串口打印的版本号。
-   每次出新演示固件就 +1，升级后肉眼一看灯就知道换没换。 */
-#define APP_VER_CODE   1
 
 /* 测试开关：改成 1 编译出"启动就死"的固件，用于测试回滚机制。
    这种固件 CRC 完全正确（能过 VERIFY、能通过 apply），
@@ -61,6 +60,7 @@
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
+void MX_FREERTOS_Init(void);
 /* USER CODE BEGIN PFP */
 /* USER CODE END PFP */
 
@@ -137,6 +137,15 @@ int main(void)
   OLED_ShowString(2, 1, "BOOTING...      ");
   /* USER CODE END 2 */
 
+  /* Init scheduler */
+  osKernelInitialize();  /* Call init function for freertos objects (in cmsis_os2.c) */
+  MX_FREERTOS_Init();
+
+  /* Start scheduler */
+  osKernelStart();
+
+  /* We should never get here as control is now taken by the scheduler */
+
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
@@ -144,45 +153,8 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-
-    /* ------------------------------------------------------------
-     * 启动 10 秒后向 Bootloader 报到
-     *
-     * 为什么必须等 10 秒：
-     *   如果新固件有"启动就崩"的 bug，一启动就报到等于骗过
-     *   Bootloader，回滚机制就失效了。必须等它证明自己"活过了
-     *   启动阶段"。
-     *
-     * 为什么只写一次：
-     *   参数区是 Flash，每次上电都写会很快耗光寿命。
-     *   用 static 变量记录已经报到过，本次运行不再写。
-     *   （真正判断"要不要写"在 param_mark_ok 里也做了：
-     *     已经是 CONFIRMED 就直接返回，不写 Flash。）
-     * ------------------------------------------------------------ */
-    {
-      static uint8_t reported = 0U;
-
-      if ((reported == 0U) && (HAL_GetTick() >= 10000U))
-      {
-        if (param_mark_ok() == 0)
-        {
-          uart_printf("[app] boot confirmed (10s), no rollback\r\n");
-          OLED_ShowString(2, 1, "CONFIRMED       ");
-        }
-        reported = 1U;
-      }
-    }
-    /* 闪 APP_VER_CODE 下，然后停顿。
-       为什么用闪码而不是常亮/固定频率：
-       设备装在机柜里没屏幕，靠灯的数量就能知道跑的是哪个版本。 */
-    for (int i = 0; i < APP_VER_CODE; i++)
-    {
-      HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);   /* 亮 */
-      HAL_Delay(200);
-      HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);   /* 灭 */
-      HAL_Delay(200);
-    }
-    HAL_Delay(1200);                                   /* 组间停顿 */
+    /* 原来的报到+闪灯逻辑已经移到 freertos.c 的 StartTask1 里。
+       osKernelStart() 不返回，这里永远不会执行到。 */
   }
   /* USER CODE END 3 */
 }
@@ -235,6 +207,28 @@ void SystemClock_Config(void)
 /* USER CODE BEGIN 4 */
 
 /* USER CODE END 4 */
+
+/**
+  * @brief  Period elapsed callback in non blocking mode
+  * @note   This function is called  when TIM6 interrupt took place, inside
+  * HAL_TIM_IRQHandler(). It makes a direct call to HAL_IncTick() to increment
+  * a global variable "uwTick" used as application time base.
+  * @param  htim : TIM handle
+  * @retval None
+  */
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+{
+  /* USER CODE BEGIN Callback 0 */
+
+  /* USER CODE END Callback 0 */
+  if (htim->Instance == TIM6)
+  {
+    HAL_IncTick();
+  }
+  /* USER CODE BEGIN Callback 1 */
+
+  /* USER CODE END Callback 1 */
+}
 
 /**
   * @brief  This function is executed in case of error occurrence.
