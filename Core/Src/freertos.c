@@ -174,7 +174,7 @@ void StartTask02(void *argument)
   /* USER CODE BEGIN StartTask02 */
   uint32_t idle_prev = 0U;
   uint32_t tick_prev = 0U;
-  uint32_t idle_max  = 0U;   /* 100% 空闲时的每秒计数（标定值） */
+  uint32_t idle_rate_max = 0U;   /* 100% 空闲时的"空闲率"（计数/ms） */
 
   for (;;)
   {
@@ -188,22 +188,24 @@ void StartTask02(void *argument)
     tick_prev = now;
     idle_prev = idle;
 
-    if (idle_max == 0U)
+    if (dt == 0U) continue;
+
+    /* 用"率"而不是"绝对计数"：第一次的窗口是 1348ms（含启动延迟），
+       后面的窗口是 1000ms。不归一化的话基准和样本对不上，CPU% 会算错。
+       di/dt = 每毫秒的空闲循环次数，与窗口长度无关。 */
+    uint32_t rate = di / dt;
+
+    if (idle_rate_max == 0U)
     {
-      /* 第一次测量：两个任务此刻都在 osDelay，近似"空载"。
-         把这个计数当作 100% 空闲的基准。 */
-      idle_max = di;
-      uart_printf("[stat] calibrate: idle_max=%lu per %lums\r\n",
-                  (unsigned long)idle_max, (unsigned long)dt);
+      idle_rate_max = rate;
+      uart_printf("[stat] calibrate: idle_rate=%lu per ms\r\n",
+                  (unsigned long)idle_rate_max);
     }
     else
     {
-      /* CPU 占用 = 1000 - 空闲比例(千分比)
-         用 uint64_t 防溢出：di 可达千万级，di*1000 会超 uint32 */
-      uint32_t idle_x10 = (uint32_t)(((uint64_t)di * 1000ULL) / idle_max);
+      uint32_t idle_x10 = (uint32_t)(((uint64_t)rate * 1000ULL) / idle_rate_max);
       uint32_t busy_x10 = (idle_x10 >= 1000UL) ? 0UL : (1000UL - idle_x10);
 
-      /* osThreadGetStackSpace 返回"剩余栈字节数"（不是 words） */
       uint32_t t1 = osThreadGetStackSpace(Task1Handle);
       uint32_t t2 = osThreadGetStackSpace(Task02Handle);
 
