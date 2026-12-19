@@ -2,7 +2,7 @@
 
 STM32F407VET6 应用固件，运行在 `0x08020000`，通过 Bootloader 的 OTA 机制升级。
 
-**Bootloader / 协议 / 升级流程** → 见主仓库 [../ota-node](../ota-node)
+**Bootloader / 协议 / 升级流程** → 见主仓库 `stm32-ota-bootloader`（Boot 端）
 
 ---
 
