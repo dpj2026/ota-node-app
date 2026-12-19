@@ -43,7 +43,7 @@
 /* 低功耗演示（M6）：
    1 = 不走 RTOS，直接进 STOP 模式（测电流用）
    0 = 正常 FreeRTOS 演示 */
-#define LOW_POWER_DEMO   1
+#define LOW_POWER_DEMO   0
 
 
 /* 测试开关：改成 1 编译出"启动就死"的固件，用于测试回滚机制。
