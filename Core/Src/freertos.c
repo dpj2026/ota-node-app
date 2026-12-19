@@ -247,10 +247,47 @@ void StartTask1(void *argument)
 void StartTaskmonitor(void *argument)
 {
   /* USER CODE BEGIN StartTaskmonitor */
-  /* Infinite loop */
-  for(;;)
+  uint32_t idle_prev = 0U;
+  uint32_t tick_prev = 0U;
+  uint32_t idle_rate_max = 0U;   /* 100% 空闲时的"空闲率"（计数/ms） */
+
+  for (;;)
   {
-    osDelay(1);
+    osDelay(1000);
+
+    uint32_t now  = HAL_GetTick();
+    uint32_t idle = g_idle_cnt;
+    uint32_t dt   = now - tick_prev;
+    uint32_t di   = idle - idle_prev;
+
+    tick_prev = now;
+    idle_prev = idle;
+
+    if (dt == 0U) continue;
+
+    /* 用"率"而不是"绝对计数"：第一次的窗口含启动延迟，后续是 1000ms。
+       di/dt = 每毫秒的空闲循环次数，与窗口长度无关。 */
+    uint32_t rate = di / dt;
+
+    if (idle_rate_max == 0U)
+    {
+      idle_rate_max = rate;
+      uart_printf("[stat] calibrate: idle_rate=%lu per ms\r\n",
+                  (unsigned long)idle_rate_max);
+    }
+    else
+    {
+      uint32_t idle_x10 = (uint32_t)(((uint64_t)rate * 1000ULL) / idle_rate_max);
+      uint32_t busy_x10 = (idle_x10 >= 1000UL) ? 0UL : (1000UL - idle_x10);
+
+      uint32_t t1 = osThreadGetStackSpace(Task1Handle);
+      uint32_t t2 = osThreadGetStackSpace(TaskmonitorHandle);
+
+      uart_printf("[stat] CPU=%lu.%lu%%  T1stack=%lu/%luB  T2stack=%lu/%luB\r\n",
+                  (unsigned long)(busy_x10 / 10), (unsigned long)(busy_x10 % 10),
+                  (unsigned long)t1, 512UL,
+                  (unsigned long)t2, 512UL);
+    }
   }
   /* USER CODE END StartTaskmonitor */
 }
