@@ -127,7 +127,7 @@ const osSemaphoreAttr_t myBinarySem01_attributes = {
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 
-static void busy_wait_ms(uint32_t ms);
+static void busy_loop(uint32_t n);
 
 /* USER CODE END FunctionPrototypes */
 
@@ -270,7 +270,7 @@ void StartaskL(void *argument)
     osDelay(100);              /* 启动错开 */
 
     LOCK_GET();
-    busy_wait_ms(200);         /* 持锁期间"干活"：占着 CPU 200ms */
+    busy_loop(5000000UL);     /* 持锁期间"干活"：约 200ms CPU 时间 */
     LOCK_PUT();
 
     osDelay(500);              /* 空档期：让 H 的下一轮重新对齐到持锁窗口 */
@@ -291,7 +291,7 @@ void StartTaskM(void *argument)
   for (;;)
   {
     osDelay(20);
-    busy_wait_ms(30);          /* 每 ~50ms 占 CPU 30ms。
+    busy_loop(750000UL);      /* 每 ~50ms 占 CPU 约 30ms。
                                   抢占低优先级的 L（M 17 > L 9）。
                                   本人不碰锁 —— 这正是"反转"的成因。 */
   }
@@ -339,11 +339,15 @@ void StartTaskH(void *argument)
  *   如果 L 用 osDelay，它会主动让出 CPU —— M 就抢不到它，
  *   优先级反转演示不出来。必须死循环占住 CPU。
  * ============================================================ */
-static void busy_wait_ms(uint32_t ms)
+static void busy_loop(uint32_t n)
 {
-  uint32_t t0 = HAL_GetTick();
+  volatile uint32_t i;
 
-  while ((HAL_GetTick() - t0) < ms)
+  /* volatile 防止编译器把空循环优化掉。
+     每轮循环只消耗 CPU 周期 —— 被 M 抢占时循环暂停，
+     所以固定循环次数 = 固定"CPU 时间"。
+     这正是优先级反转能测出来的关键。 */
+  for (i = 0; i < n; i++)
   {
   }
 }
