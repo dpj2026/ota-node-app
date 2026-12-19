@@ -50,6 +50,10 @@
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
 
+/* 空闲循环计数：vApplicationIdleHook 每轮 +1。
+   Task02 用它算 CPU 占用（空闲计数越少 = CPU 越忙）。 */
+volatile uint32_t g_idle_cnt = 0U;
+
 /* USER CODE END Variables */
 /* Definitions for Task1 */
 osThreadId_t Task1Handle;
@@ -153,7 +157,7 @@ void StartTask1(void *argument)
       HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);
       osDelay(200);
     }
-    osDelay(1200);
+    osDelay(200);
   }
   /* USER CODE END StartTask1 */
 }
@@ -168,15 +172,68 @@ void StartTask1(void *argument)
 void StartTask02(void *argument)
 {
   /* USER CODE BEGIN StartTask02 */
+  uint32_t idle_prev = 0U;
+  uint32_t tick_prev = 0U;
+  uint32_t idle_max  = 0U;   /* 100% 空闲时的每秒计数（标定值） */
+
   for (;;)
   {
-    uart_printf("[task2] alive tick=%lu\r\n", (unsigned long)HAL_GetTick());
     osDelay(1000);
+
+    uint32_t now  = HAL_GetTick();
+    uint32_t idle = g_idle_cnt;
+    uint32_t dt   = now - tick_prev;
+    uint32_t di   = idle - idle_prev;
+
+    tick_prev = now;
+    idle_prev = idle;
+
+    if (idle_max == 0U)
+    {
+      /* 第一次测量：两个任务此刻都在 osDelay，近似"空载"。
+         把这个计数当作 100% 空闲的基准。 */
+      idle_max = di;
+      uart_printf("[stat] calibrate: idle_max=%lu per %lums\r\n",
+                  (unsigned long)idle_max, (unsigned long)dt);
+    }
+    else
+    {
+      /* CPU 占用 = 1000 - 空闲比例(千分比)
+         用 uint64_t 防溢出：di 可达千万级，di*1000 会超 uint32 */
+      uint32_t idle_x10 = (uint32_t)(((uint64_t)di * 1000ULL) / idle_max);
+      uint32_t busy_x10 = (idle_x10 >= 1000UL) ? 0UL : (1000UL - idle_x10);
+
+      /* osThreadGetStackSpace 返回"剩余栈字节数"（不是 words） */
+      uint32_t t1 = osThreadGetStackSpace(Task1Handle);
+      uint32_t t2 = osThreadGetStackSpace(Task02Handle);
+
+      uart_printf("[stat] CPU=%lu.%lu%%  T1stack=%lu/%luB  T2stack=%lu/%luB\r\n",
+                  (unsigned long)(busy_x10 / 10), (unsigned long)(busy_x10 % 10),
+                  (unsigned long)t1, 512UL,
+                  (unsigned long)t2, 512UL);
+    }
   }
   /* USER CODE END StartTask02 */
 }
-
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+/* ============================================================
+ * FreeRTOS 空闲钩子
+ *
+ * configUSE_IDLE_HOOK = 1 时，空闲任务每循环一次就调一次这个函数。
+ * 只做一件极轻的事：计数。
+ *
+ * 为什么必须极轻：
+ *   它每次空闲循环都跑。如果里面做耗时的事，会降低空闲效率，
+ *   也影响 CPU 占用的测量精度。
+ *
+ * 怎么算 CPU 占用：
+ *   空闲循环次数越少 → CPU 越忙。
+ *   以"空载"时每秒的计数为 100% 基准，反推实际占用。
+ * ============================================================ */
+void vApplicationIdleHook(void)
+{
+  g_idle_cnt++;
+}
 /* USER CODE END Application */
 

@@ -164,6 +164,13 @@ standard names. */
 #define USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION 0
 
 /* USER CODE BEGIN Defines */
+
+/* 打开空闲钩子：FreeRTOS 空闲时每轮调用一次 vApplicationIdleHook，
+   用来统计 CPU 占用率。
+   为什么要 #undef：CubeMX 在上面已经 #define configUSE_IDLE_HOOK 0，
+   直接再 #define 会重复定义警告。 */
+#undef configUSE_IDLE_HOOK
+#define configUSE_IDLE_HOOK 1
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */
 /* USER CODE END Defines */
 
