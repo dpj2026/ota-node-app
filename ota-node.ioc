@@ -2,9 +2,11 @@
 CAD.formats=
 CAD.pinconfig=
 CAD.provider=
+FREERTOS.BinarySemaphores01=myBinarySem01,Dynamic,NULL,Available
 FREERTOS.FootprintOK=true
-FREERTOS.IPParameters=Tasks01,FootprintOK
-FREERTOS.Tasks01=Task1,24,128,StartTask1,Default,NULL,Dynamic,NULL,NULL;Task02,8,128,StartTask02,Default,NULL,Dynamic,NULL,NULL
+FREERTOS.IPParameters=Tasks01,FootprintOK,Mutexes01,BinarySemaphores01
+FREERTOS.Mutexes01=myMutex01,Dynamic,NULL,Available
+FREERTOS.Tasks01=Task1,24,128,StartTask1,Default,NULL,Dynamic,NULL,NULL;Taskmonitor,8,128,StartTaskmonitor,Default,NULL,Dynamic,NULL,NULL;TaskL,9,128,StartaskL,Default,NULL,Dynamic,NULL,NULL;TaskM,17,128,StartTaskM,Default,NULL,Dynamic,NULL,NULL;TaskH,25,128,StartTaskH,Default,NULL,Dynamic,NULL,NULL
 File.Version=6
 GPIO.groupedBy=
 KeepUserPlacement=false

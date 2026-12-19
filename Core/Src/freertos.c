@@ -40,6 +40,29 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
+/* ============================================================
+ * 优先级反转演示 —— 锁的选择
+ *
+ * 1 = 互斥锁 osMutex（有优先级继承）
+ * 0 = 二值信号量 osSemaphore（无优先级继承）
+ *
+ * 同一套代码改这个宏重新编译，对比 TaskH 的等待时间：
+ *   有继承：H 等锁时，持锁的 L 优先级被临时提升到 H 的级别，
+ *           M(17) 抢不动 L -> L 很快干完 -> H 等得短
+ *   无继承：M(17) 反复抢占 L(9) -> L 被拖慢 -> H 等得久
+ * ============================================================ */
+#define DEMO_USE_MUTEX   1
+
+#if DEMO_USE_MUTEX
+  #define LOCK_GET()   osMutexAcquire(myMutex01Handle, osWaitForever)
+  #define LOCK_PUT()   osMutexRelease(myMutex01Handle)
+  #define LOCK_NAME    "MUTEX"
+#else
+  #define LOCK_GET()   osSemaphoreAcquire(myBinarySem01Handle, osWaitForever)
+  #define LOCK_PUT()   osSemaphoreRelease(myBinarySem01Handle)
+  #define LOCK_NAME    "SEM"
+#endif
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -62,21 +85,57 @@ const osThreadAttr_t Task1_attributes = {
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
-/* Definitions for Task02 */
-osThreadId_t Task02Handle;
-const osThreadAttr_t Task02_attributes = {
-  .name = "Task02",
+/* Definitions for Taskmonitor */
+osThreadId_t TaskmonitorHandle;
+const osThreadAttr_t Taskmonitor_attributes = {
+  .name = "Taskmonitor",
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityLow,
+};
+/* Definitions for TaskL */
+osThreadId_t TaskLHandle;
+const osThreadAttr_t TaskL_attributes = {
+  .name = "TaskL",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityLow1,
+};
+/* Definitions for TaskM */
+osThreadId_t TaskMHandle;
+const osThreadAttr_t TaskM_attributes = {
+  .name = "TaskM",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityBelowNormal1,
+};
+/* Definitions for TaskH */
+osThreadId_t TaskHHandle;
+const osThreadAttr_t TaskH_attributes = {
+  .name = "TaskH",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityNormal1,
+};
+/* Definitions for myMutex01 */
+osMutexId_t myMutex01Handle;
+const osMutexAttr_t myMutex01_attributes = {
+  .name = "myMutex01"
+};
+/* Definitions for myBinarySem01 */
+osSemaphoreId_t myBinarySem01Handle;
+const osSemaphoreAttr_t myBinarySem01_attributes = {
+  .name = "myBinarySem01"
 };
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 
+static void busy_wait_ms(uint32_t ms);
+
 /* USER CODE END FunctionPrototypes */
 
 void StartTask1(void *argument);
-void StartTask02(void *argument);
+void StartTaskmonitor(void *argument);
+void StartaskL(void *argument);
+void StartTaskM(void *argument);
+void StartTaskH(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -89,10 +148,17 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
 
   /* USER CODE END Init */
+  /* Create the mutex(es) */
+  /* creation of myMutex01 */
+  myMutex01Handle = osMutexNew(&myMutex01_attributes);
 
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
   /* USER CODE END RTOS_MUTEX */
+
+  /* Create the semaphores(s) */
+  /* creation of myBinarySem01 */
+  myBinarySem01Handle = osSemaphoreNew(1, 1, &myBinarySem01_attributes);
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
   /* add semaphores, ... */
@@ -110,8 +176,17 @@ void MX_FREERTOS_Init(void) {
   /* creation of Task1 */
   Task1Handle = osThreadNew(StartTask1, NULL, &Task1_attributes);
 
-  /* creation of Task02 */
-  Task02Handle = osThreadNew(StartTask02, NULL, &Task02_attributes);
+  /* creation of Taskmonitor */
+  TaskmonitorHandle = osThreadNew(StartTaskmonitor, NULL, &Taskmonitor_attributes);
+
+  /* creation of TaskL */
+  TaskLHandle = osThreadNew(StartaskL, NULL, &TaskL_attributes);
+
+  /* creation of TaskM */
+  TaskMHandle = osThreadNew(StartTaskM, NULL, &TaskM_attributes);
+
+  /* creation of TaskH */
+  TaskHHandle = osThreadNew(StartTaskH, NULL, &TaskH_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -162,63 +237,116 @@ void StartTask1(void *argument)
   /* USER CODE END StartTask1 */
 }
 
-/* USER CODE BEGIN Header_StartTask02 */
+/* USER CODE BEGIN Header_StartTaskmonitor */
 /**
-* @brief Function implementing the Task02 thread.
+* @brief Function implementing the Taskmonitor thread.
 * @param argument: Not used
 * @retval None
 */
-/* USER CODE END Header_StartTask02 */
-void StartTask02(void *argument)
+/* USER CODE END Header_StartTaskmonitor */
+void StartTaskmonitor(void *argument)
 {
-  /* USER CODE BEGIN StartTask02 */
-  uint32_t idle_prev = 0U;
-  uint32_t tick_prev = 0U;
-  uint32_t idle_rate_max = 0U;   /* 100% 空闲时的"空闲率"（计数/ms） */
+  /* USER CODE BEGIN StartTaskmonitor */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END StartTaskmonitor */
+}
+
+/* USER CODE BEGIN Header_StartaskL */
+/**
+* @brief Function implementing the TaskL thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartaskL */
+void StartaskL(void *argument)
+{
+  /* USER CODE BEGIN StartaskL */
+  for (;;)
+  {
+    osDelay(100);              /* 启动错开 */
+
+    LOCK_GET();
+    busy_wait_ms(200);         /* 持锁期间"干活"：占着 CPU 200ms */
+    LOCK_PUT();
+
+    osDelay(500);              /* 空档期：让 H 的下一轮重新对齐到持锁窗口 */
+  }
+  /* USER CODE END StartaskL */
+}
+
+/* USER CODE BEGIN Header_StartTaskM */
+/**
+* @brief Function implementing the TaskM thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartTaskM */
+void StartTaskM(void *argument)
+{
+  /* USER CODE BEGIN StartTaskM */
+  for (;;)
+  {
+    osDelay(20);
+    busy_wait_ms(30);          /* 每 ~50ms 占 CPU 30ms。
+                                  抢占低优先级的 L（M 17 > L 9）。
+                                  本人不碰锁 —— 这正是"反转"的成因。 */
+  }
+  /* USER CODE END StartTaskM */
+}
+
+/* USER CODE BEGIN Header_StartTaskH */
+/**
+* @brief Function implementing the TaskH thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartTaskH */
+void StartTaskH(void *argument)
+{
+  /* USER CODE BEGIN StartTaskH */
+  uint32_t t1;
+  uint32_t t2;
 
   for (;;)
   {
-    osDelay(1000);
+    osDelay(200);              /* 在 L 持锁期间到达 */
 
-    uint32_t now  = HAL_GetTick();
-    uint32_t idle = g_idle_cnt;
-    uint32_t dt   = now - tick_prev;
-    uint32_t di   = idle - idle_prev;
+    t1 = HAL_GetTick();
+    LOCK_GET();                /* 阻塞等锁：这段就是被"反转"的时间 */
+    t2 = HAL_GetTick();
+    LOCK_PUT();
 
-    tick_prev = now;
-    idle_prev = idle;
+    uart_printf("[H] wait=%lu ms  [%s]\r\n",
+                (unsigned long)(t2 - t1), LOCK_NAME);
 
-    if (dt == 0U) continue;
-
-    /* 用"率"而不是"绝对计数"：第一次的窗口是 1348ms（含启动延迟），
-       后面的窗口是 1000ms。不归一化的话基准和样本对不上，CPU% 会算错。
-       di/dt = 每毫秒的空闲循环次数，与窗口长度无关。 */
-    uint32_t rate = di / dt;
-
-    if (idle_rate_max == 0U)
-    {
-      idle_rate_max = rate;
-      uart_printf("[stat] calibrate: idle_rate=%lu per ms\r\n",
-                  (unsigned long)idle_rate_max);
-    }
-    else
-    {
-      uint32_t idle_x10 = (uint32_t)(((uint64_t)rate * 1000ULL) / idle_rate_max);
-      uint32_t busy_x10 = (idle_x10 >= 1000UL) ? 0UL : (1000UL - idle_x10);
-
-      uint32_t t1 = osThreadGetStackSpace(Task1Handle);
-      uint32_t t2 = osThreadGetStackSpace(Task02Handle);
-
-      uart_printf("[stat] CPU=%lu.%lu%%  T1stack=%lu/%luB  T2stack=%lu/%luB\r\n",
-                  (unsigned long)(busy_x10 / 10), (unsigned long)(busy_x10 % 10),
-                  (unsigned long)t1, 512UL,
-                  (unsigned long)t2, 512UL);
-    }
+    osDelay(600);              /* 空档期，让下一轮重新撞上 L 持锁 */
   }
-  /* USER CODE END StartTask02 */
+  /* USER CODE END StartTaskH */
 }
+
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+
+/* ============================================================
+ * 忙等：占着 CPU 空转 ms 毫秒（不让出 CPU）
+ *
+ * 为什么必须"忙等"而不是 osDelay：
+ *   这个演示模拟"低优先级任务正在干活"。
+ *   如果 L 用 osDelay，它会主动让出 CPU —— M 就抢不到它，
+ *   优先级反转演示不出来。必须死循环占住 CPU。
+ * ============================================================ */
+static void busy_wait_ms(uint32_t ms)
+{
+  uint32_t t0 = HAL_GetTick();
+
+  while ((HAL_GetTick() - t0) < ms)
+  {
+  }
+}
 /* ============================================================
  * FreeRTOS 空闲钩子
  *
