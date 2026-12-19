@@ -40,6 +40,11 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
+/* 低功耗演示（M6）：
+   1 = 不走 RTOS，直接进 STOP 模式（测电流用）
+   0 = 正常 FreeRTOS 演示 */
+#define LOW_POWER_DEMO   1
+
 
 /* 测试开关：改成 1 编译出"启动就死"的固件，用于测试回滚机制。
    这种固件 CRC 完全正确（能过 VERIFY、能通过 apply），
@@ -135,6 +140,33 @@ int main(void)
     OLED_ShowString(1, 1, buf);
   }
   OLED_ShowString(2, 1, "BOOTING...      ");
+
+#if LOW_POWER_DEMO
+  /* ============================================================
+   * 低功耗演示（M6）：直接进 STOP 模式
+   *
+   * 流程：
+   *   1. 打印提示，等 3 秒（用万用表看 Run 模式电流）
+   *   2. OLED 休眠（SSD1306 亮着约 10~20mA，比 STOP 大两个数量级）
+   *   3. 停 HAL 时基（TIM6 每 1ms 中断一次，不停的话 1ms 就把 STOP 叫醒）
+   *   4. 进 STOP
+   *   5. 没有唤醒源 → 按复位键退出
+   * ============================================================ */
+  uart_printf("\r\n===== LOW POWER DEMO =====\r\n");
+  uart_printf("RUN mode: measure current now (3s)\r\n");
+  HAL_Delay(3000);
+
+  uart_printf("entering STOP...\r\n");
+  HAL_Delay(50);
+
+  OLED_WriteCommand(0xAE);     /* OLED 休眠 */
+  HAL_SuspendTick();           /* 停 TIM6，避免 1ms 中断唤醒 */
+
+  HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
+
+  /* 没有唤醒源：按复位键退出。到不了这里 */
+  while (1) { }
+#endif
   /* USER CODE END 2 */
 
   /* Init scheduler */

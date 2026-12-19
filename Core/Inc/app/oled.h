@@ -2,6 +2,7 @@
 #define __OLED_H
 #include "main.h"
 void OLED_Init(void);
+void OLED_WriteCommand(uint8_t Command);   /* 底层：发一条命令（0xAE = 休眠） */
 void OLED_Clear(void);
 void OLED_ShowChar(uint8_t Line, uint8_t Column, char Char);
 void OLED_ShowString(uint8_t Line, uint8_t Column, char *String);
