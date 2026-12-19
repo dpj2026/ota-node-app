@@ -143,29 +143,44 @@ int main(void)
 
 #if LOW_POWER_DEMO
   /* ============================================================
-   * 低功耗演示（M6）：直接进 STOP 模式
+   * 低功耗演示（M6）：STOP 模式 + KEY0(PE4/EXTI4) 唤醒
    *
-   * 流程：
-   *   1. 打印提示，等 3 秒（用万用表看 Run 模式电流）
-   *   2. OLED 休眠（SSD1306 亮着约 10~20mA，比 STOP 大两个数量级）
-   *   3. 停 HAL 时基（TIM6 每 1ms 中断一次，不停的话 1ms 就把 STOP 叫醒）
-   *   4. 进 STOP
-   *   5. 没有唤醒源 → 按复位键退出
+   * 循环：
+   *   打印 RUN 提示 → 等 3 秒 → 停 TIM6 + OLED 休眠 → 进 STOP
+   *   → 按 KEY0 触发 EXTI4 中断 → 醒来 → 重配时钟 → 打印 WOKE UP
+   *   → 再进 STOP → ...
+   *
+   * 为什么唤醒后要重配时钟：
+   *   STOP 模式下 PLL 被关闭，唤醒后系统时钟回到 HSI 16MHz。
+   *   必须重新 SystemClock_Config() 才回到 168MHz，否则串口会乱码。
+   *
+   * 为什么进 STOP 前要停 TIM6：
+   *   时基 TIM6 每 1ms 中断一次 —— 不停的话 1ms 就把 STOP 叫醒了。
    * ============================================================ */
-  uart_printf("\r\n===== LOW POWER DEMO =====\r\n");
-  uart_printf("RUN mode: measure current now (3s)\r\n");
-  HAL_Delay(3000);
+  __HAL_GPIO_EXTI_CLEAR_IT(GPIO_PIN_4);   /* 清掉可能残留的标志 */
 
-  uart_printf("entering STOP...\r\n");
-  HAL_Delay(50);
+  uart_printf("\r\n===== LOW POWER DEMO (STOP + EXTI4/KEY0) =====\r\n");
 
-  OLED_WriteCommand(0xAE);     /* OLED 休眠 */
-  HAL_SuspendTick();           /* 停 TIM6，避免 1ms 中断唤醒 */
+  for (;;)
+  {
+    uart_printf("RUN mode: 3s...\r\n");
+    HAL_Delay(3000);
+    uart_printf("entering STOP... (press KEY0 to wake)\r\n");
+    HAL_Delay(50);
 
-  HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
+    OLED_WriteCommand(0xAE);     /* OLED 休眠（亮着 10~20mA，比 STOP 大两个数量级） */
+    HAL_SuspendTick();           /* 停 TIM6，否则 1ms 后就醒 */
 
-  /* 没有唤醒源：按复位键退出。到不了这里 */
-  while (1) { }
+    HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
+
+    /* ---------- 被 KEY0 唤醒后从这里继续 ---------- */
+
+    SystemClock_Config();        /* STOP 后时钟是 HSI 16MHz，必须重配回 168MHz */
+    HAL_ResumeTick();            /* 恢复 HAL 时基 */
+    OLED_WriteCommand(0xAF);     /* OLED 亮回来 */
+
+    uart_printf("WOKE UP! SysClk=%lu Hz\r\n", (unsigned long)SystemCoreClock);
+  }
 #endif
   /* USER CODE END 2 */
 
