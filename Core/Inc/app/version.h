@@ -15,6 +15,6 @@
  *
  * 每出一个新演示固件就 +1，升级后肉眼一看屏/灯就知道换没换。
  */
-#define APP_VER_CODE   1
+#define APP_VER_CODE   3
 
 #endif /* APP_VERSION_H */
